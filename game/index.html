@@ -42,7 +42,9 @@ function sync(){$('count').textContent=count;$('worth').textContent=worth+'c';$(
 function pickFish(){let r=rnd()-up.rod*0.03,acc=0;for(const s of SPECIES){acc+=s.rar;if(r<=acc)return s}return SPECIES[0]}
 function cast(){state="wait";const dist=260+charge*420+up.rod*30;bob={x:dist,y:150};biteAt=performance.now()+(1800+rnd()*2600)*(1-up.lure*0.18);$('msg').textContent='Waiting… watch the bobber…';}
 function hook(){const s=pickFish();const w=+(s.min+rnd()*(s.max-s.min)).toFixed(1);hooked={sp:s,w,val:Math.round(w*s.price)};state="reel";tension=30;reel=0;$('msg').textContent=`Hooked a ${s.name}! Hold to reel — keep tension in the green!`;}
-function land(){count++;worth+=hooked.val;coins+=hooked.val;addLog(`${hooked.sp.name} ${hooked.w}kg — ${hooked.val}c`);$('msg').textContent=`Caught ${hooked.sp.name}! ${hooked.w}kg worth ${hooked.val}c. Cast again!`;hooked=null;bob=null;state="ready";sync();renderShop();}
+let audioCtx=null; function beep(f,d,type='sine',v=.06){try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(audioCtx.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+d);o.stop(audioCtx.currentTime+d);}catch(e){}}
+let splash=0,best=0;
+function land(){count++;worth+=hooked.val;coins+=hooked.val;best=Math.max(best,hooked.val);splash=18;beep(660,.12);setTimeout(()=>beep(880,.18),110);addLog(`${hooked.sp.name} ${hooked.w}kg — ${hooked.val}c`);$('msg').textContent=`Caught ${hooked.sp.name}! ${hooked.w}kg worth ${hooked.val}c. Cast again!`;hooked=null;bob=null;state="ready";sync();renderShop();}
 function drawFish(x,y,s,flip){ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.fillStyle=s.col;ctx.beginPath();ctx.ellipse(0,0,26,12,0,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(-24,0);ctx.lineTo(-38,-10);ctx.lineTo(-38,10);ctx.fill();ctx.fillStyle="#123";ctx.beginPath();ctx.arc(14,-3,3,0,7);ctx.fill();ctx.restore();}
 let last=performance.now();
 function frame(now){const dt=Math.min(50,now-last);last=now;ctx.clearRect(0,0,880,560);
@@ -57,7 +59,10 @@ function frame(now){const dt=Math.min(50,now-last);last=now;ctx.clearRect(0,0,88
  for(const f of fishes){f.x+=f.s*dt/16;if(f.x<240)f.s=Math.abs(f.s);if(f.x>860)f.s=-Math.abs(f.s);ctx.globalAlpha=.55;drawFish(f.x,f.y+Math.sin(now/500+f.ph)*5,f.sp,f.s<0);}
  ctx.globalAlpha=1;
  if(state==='reel'&&hooked){drawFish(bx,by+28,hooked.sp,false);ctx.fillStyle='#222';ctx.fillRect(300,20,280,20);ctx.fillStyle='#3ddc84';ctx.fillRect(300+280*.35,20,280*.3,20);ctx.fillStyle='#ff5252';ctx.fillRect(300+tension/100*280-3,16,6,28);ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText('TENSION — green is safe',300,58);ctx.fillRect(300,66,reel*2.8,8);}
+ if(splash>0){splash--;ctx.strokeStyle='rgba(255,255,255,.85)';for(let i=0;i<6;i++){ctx.beginPath();ctx.arc(bx,by,6+(18-splash)*2+i*3,0,7);ctx.stroke();}}
  if(state==='bite'){ctx.fillStyle='#ff3333';ctx.font='bold 64px sans-serif';ctx.fillText('!',bx-8,by-26);}
+ // species guide strip along the bottom of the water
+ ctx.fillStyle='rgba(4,30,50,.55)';ctx.fillRect(0,516,880,44);ctx.font='12px sans-serif';SPECIES.forEach((s,i)=>{ctx.fillStyle=s.col;ctx.fillText('● '+s.name+' '+s.price+'c/kg',14+i*146,544);});
  if(charging){ctx.fillStyle='#222';ctx.fillRect(20,20,180,16);ctx.fillStyle='#ffb43a';ctx.fillRect(20,20,charge*180,16);ctx.fillStyle='#fff';ctx.font='13px sans-serif';ctx.fillText('CAST POWER',20,54);}
  if(state==='end'){ctx.fillStyle='rgba(4,20,36,.82)';ctx.fillRect(120,90,640,380);ctx.fillStyle='#ffd76a';ctx.font='bold 34px sans-serif';ctx.fillText(`Day ${day} complete!`,270,150);ctx.fillStyle='#fff';ctx.font='20px sans-serif';ctx.fillText(`Catches: ${count}`,270,200);ctx.fillText(`Day's worth: ${worth}c`,270,235);ctx.font='15px sans-serif';log.slice(0,4).forEach((l,i)=>ctx.fillText(l,270,275+i*24));ctx.font='20px sans-serif';ctx.fillText('Press R for a new day — visit the shop!',200,400);}
  if(state!=='end'){clockMin+=dt/100;if(clockMin>=1080+up.tea*120){state='end';addLog(`Day ${day} total: ${count} fish, ${worth}c`);}}
