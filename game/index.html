@@ -68,7 +68,7 @@ function frame(now){const dt=Math.min(50,now-last);last=now;ctx.clearRect(0,0,88
  if(state!=='end'){clockMin+=dt/100;if(clockMin>=1080+up.tea*120){state='end';addLog(`Day ${day} total: ${count} fish, ${worth}c`);}}
  if(state==='wait'&&now>biteAt){state='bite';biteWin=now+900;$('msg').textContent='BITE! Press SPACE / click NOW!';}
  if(state==='bite'&&now>biteWin){state='wait';biteAt=now+1500+rnd()*2000;$('msg').textContent='It slipped away… wait again.';}
- if(state==='reel'){tension+=(keys.down?dt*0.045:-dt*0.03);reel+=keys.down?dt*0.03:0;if(tension>92||tension<8){$('msg').textContent=tension>92?'Line snapped! Too much tension.':'Fish escaped — too slack.';state='ready';hooked=null;bob=null;}else if(reel>=100)land();}
+ if(state==='reel'&&params.get('shot')!=='play'){tension+=(keys.down?dt*0.045:-dt*0.03);reel+=keys.down?dt*0.03:0;if(tension>92||tension<8){$('msg').textContent=tension>92?'Line snapped! Too much tension.':'Fish escaped — too slack.';state='ready';hooked=null;bob=null;}else if(reel>=100)land();}
  requestAnimationFrame(frame);}
 const keys={down:false};
 function press(){if(state==='ready'){charging=true}else if(state==='bite'){hook()}else if(state==='reel'){keys.down=true}}
@@ -80,6 +80,7 @@ cv.addEventListener('mousedown',press);addEventListener('mouseup',release);
 const shot=params.get('shot');
 if(shot==='play'){bob={x:560,y:300};hooked={sp:SPECIES[2],w:2.1,val:92};state='reel';tension=52;reel=55;count=3;worth=214;coins=214;log=['Bluefin Runner 2.1kg — 92c','Harbor Perch 1.0kg — 30c','Sunny Minnow 0.4kg — 9c'];$('log').innerHTML=log.map(x=>'• '+x).join('<br>');}
 if(shot==='start'){bob={x:520,y:205};}
-if(shot==='end'){state='end';count=6;worth=386;coins=386;log=['Golden Ray 3.1kg — 496c','Moon Koi 1.8kg — 171c','Bluefin Runner 2.1kg — 92c'];}
+if(shot==='play'){$('msg').textContent='Hooked a Bluefin Runner! Hold to reel — keep tension in the green!';}
+if(shot==='end'){state='end';count=6;worth=386;coins=386;log=['Golden Ray 3.1kg — 496c','Moon Koi 1.8kg — 171c','Bluefin Runner 2.1kg — 92c'];$('log').innerHTML=log.map(x=>'• '+x).join('<br>');}
 renderShop();sync();requestAnimationFrame(frame);
 </script></body></html>
