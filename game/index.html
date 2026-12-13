@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Dawn Harbor — a tiny fishing day</title>
+<style>
+html,body{margin:0;background:#0b2239;color:#eaf6ff;font-family:system-ui,sans-serif}
+#wrap{max-width:1180px;margin:0 auto;padding:10px}
+h1{font-size:22px;margin:4px 0} .sub{opacity:.85;font-size:13px}
+#layout{display:flex;gap:10px;flex-wrap:wrap} canvas{background:#79c7e3;border-radius:10px}
+#side{width:250px;background:#12314f;border-radius:10px;padding:10px;font-size:14px}
+#side h2{font-size:16px;margin:6px 0} button{background:#ffb43a;border:0;border-radius:8px;padding:8px 10px;font-weight:700;cursor:pointer;margin:3px 0;width:100%}
+button:disabled{opacity:.45} #log{height:170px;overflow:auto;background:#0a2438;border-radius:8px;padding:6px;font-size:12px;line-height:1.5}
+.big{font-size:20px;font-weight:800;color:#ffd76a}
+</style></head><body><div id="wrap">
+<h1>🎣 Dawn Harbor <span class="sub">— cast, wait for the bite, reel in the green zone, sell the day's catch</span></h1>
+<div id="layout"><canvas id="cv" width="880" height="560"></canvas>
+<div id="side"><div>Day <span id="day">1</span> · Time <span id="clock">06:00</span></div>
+<div>Catch count: <span class="big" id="count">0</span></div>
+<div>Day's worth: <span class="big" id="worth">0c</span></div>
+<div>Coins: <span id="coins">0c</span></div><div id="msg">Hold SPACE or mouse to charge a cast, release to throw.</div>
+<h2>Shop</h2><div id="shop"></div><h2>Catch log</h2><div id="log"></div></div></div>
+<p class="sub">Controls: hold/release SPACE or mouse = cast · SPACE/click on “!” = hook · hold to reel, release to ease tension · R = new day after sunset</p>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const SPECIES=[
+ {name:"Sunny Minnow",col:"#ffd76a",min:0.1,max:0.6,price:22,rar:0.34},
+ {name:"Harbor Perch",col:"#9fe870",min:0.3,max:1.4,price:30,rar:0.27},
+ {name:"Bluefin Runner",col:"#57b6ff",min:0.8,max:3.2,price:44,rar:0.20},
+ {name:"Coral Grouper",col:"#ff8a5c",min:1.2,max:5.0,price:58,rar:0.11},
+ {name:"Moon Koi",col:"#f2f2ff",min:0.9,max:2.6,price:95,rar:0.06},
+ {name:"Golden Ray",col:"#ffe14d",min:2.0,max:6.5,price:160,rar:0.02}];
+let seed=1; const params=new URLSearchParams(location.search); if(params.get('seed'))seed=+params.get('seed');
+let rngS=seed*2654435761>>>0; function rnd(){rngS^=rngS<<13;rngS^=rngS>>>17;rngS^=rngS<<5;rngS>>>=0;return rngS/4294967296}
+let state="ready",charge=0,charging=false,bob=null,biteAt=0,biteWin=0,hooked=null,tension=30,reel=0,day=1,clockMin=360,coins=0,count=0,worth=0,log=[],up={rod:0,lure:0,tea:0},fishes=[];
+for(let i=0;i<7;i++)fishes.push({x:300+rnd()*520,y:330+rnd()*170,s:(0.3+rnd()*0.7)*(rnd()<.5?-1:1),sp:SPECIES[i%SPECIES.length],ph:rnd()*6});
+const SHOP=[{id:'rod',name:"Longer Rod",desc:"+cast distance & rarer fish",cost:120},{id:'lure',name:"Shiny Lure",desc:"fish bite faster",cost:100},{id:'tea',name:"Thermos of Tea",desc:"+2 hours each day",cost:80}];
+function renderShop(){$('shop').innerHTML=SHOP.map(s=>{const lv=up[s.id];return `<button data-shop="${s.id}" ${coins<s.cost||lv>=3?'disabled':''}>${s.name} Lv${lv} — ${s.cost}c<br><small>${s.desc}</small></button>`}).join('');document.querySelectorAll('[data-shop]').forEach(b=>b.onclick=()=>buy(b.dataset.shop));}
+function buy(id){const s=SHOP.find(x=>x.id===id);if(coins<s.cost||up[id]>=3)return;coins-=s.cost;up[id]++;addLog(`Bought ${s.name} Lv${up[id]}`);sync();renderShop();}
+function addLog(t){log.unshift(t);$('log').innerHTML=log.slice(0,14).map(x=>'• '+x).join('<br>');}
+function sync(){$('count').textContent=count;$('worth').textContent=worth+'c';$('coins').textContent=coins+'c';$('day').textContent=day;$('clock').textContent=String(Math.floor(clockMin/60)).padStart(2,'0')+':'+String(clockMin%60).padStart(2,'0');}
+function pickFish(){let r=rnd()-up.rod*0.03,acc=0;for(const s of SPECIES){acc+=s.rar;if(r<=acc)return s}return SPECIES[0]}
+function cast(){state="wait";const dist=260+charge*420+up.rod*30;bob={x:dist,y:150};biteAt=performance.now()+(1800+rnd()*2600)*(1-up.lure*0.18);$('msg').textContent='Waiting… watch the bobber…';}
+function hook(){const s=pickFish();const w=+(s.min+rnd()*(s.max-s.min)).toFixed(1);hooked={sp:s,w,val:Math.round(w*s.price)};state="reel";tension=30;reel=0;$('msg').textContent=`Hooked a ${s.name}! Hold to reel — keep tension in the green!`;}
+function land(){count++;worth+=hooked.val;coins+=hooked.val;addLog(`${hooked.sp.name} ${hooked.w}kg — ${hooked.val}c`);$('msg').textContent=`Caught ${hooked.sp.name}! ${hooked.w}kg worth ${hooked.val}c. Cast again!`;hooked=null;bob=null;state="ready";sync();renderShop();}
+function drawFish(x,y,s,flip){ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,1);ctx.fillStyle=s.col;ctx.beginPath();ctx.ellipse(0,0,26,12,0,0,7);ctx.fill();ctx.beginPath();ctx.moveTo(-24,0);ctx.lineTo(-38,-10);ctx.lineTo(-38,10);ctx.fill();ctx.fillStyle="#123";ctx.beginPath();ctx.arc(14,-3,3,0,7);ctx.fill();ctx.restore();}
+let last=performance.now();
+function frame(now){const dt=Math.min(50,now-last);last=now;ctx.clearRect(0,0,880,560);
+ const g=ctx.createLinearGradient(0,0,0,560);g.addColorStop(0,'#aee3ff');g.addColorStop(.32,'#79c7e3');g.addColorStop(.34,'#1d7fa8');g.addColorStop(1,'#0a4a74');ctx.fillStyle=g;ctx.fillRect(0,0,880,560);
+ ctx.fillStyle='#ffd76a';ctx.beginPath();ctx.arc(90,70,30,0,7);ctx.fill();
+ ctx.fillStyle='rgba(255,255,255,.5)';for(let i=0;i<5;i++){ctx.fillRect((i*190+now/30)%920-40,185+Math.sin(now/700+i)*4,90,3);}
+ ctx.fillStyle='#8a5a2b';ctx.fillRect(0,250,210,16);for(let i=0;i<4;i++)ctx.fillRect(20+i*50,266,12,60);
+ ctx.fillStyle='#ff6b81';ctx.fillRect(96,196,20,56);ctx.fillStyle='#ffe0bd';ctx.beginPath();ctx.arc(106,186,13,0,7);ctx.fill();ctx.fillStyle='#333';ctx.fillRect(92,174,28,7);
+ const tipX=190,tipY=180;ctx.strokeStyle='#5b3413';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(112,205);ctx.lineTo(tipX,tipY);ctx.stroke();
+ const bx=bob?bob.x:tipX, by=bob?(state==='reel'?300:205+Math.sin(now/300)*3):tipY;
+ if(bob||state==='reel'){ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(tipX,tipY);ctx.lineTo(bx,by);ctx.stroke();ctx.fillStyle='#ff4444';ctx.beginPath();ctx.arc(bx,by,6,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(bx,by-3,6,Math.PI,0);ctx.fill();}
+ for(const f of fishes){f.x+=f.s*dt/16;if(f.x<240)f.s=Math.abs(f.s);if(f.x>860)f.s=-Math.abs(f.s);ctx.globalAlpha=.55;drawFish(f.x,f.y+Math.sin(now/500+f.ph)*5,f.sp,f.s<0);}
+ ctx.globalAlpha=1;
+ if(state==='reel'&&hooked){drawFish(bx,by+28,hooked.sp,false);ctx.fillStyle='#222';ctx.fillRect(300,20,280,20);ctx.fillStyle='#3ddc84';ctx.fillRect(300+280*.35,20,280*.3,20);ctx.fillStyle='#ff5252';ctx.fillRect(300+tension/100*280-3,16,6,28);ctx.fillStyle='#fff';ctx.font='bold 14px sans-serif';ctx.fillText('TENSION — green is safe',300,58);ctx.fillRect(300,66,reel*2.8,8);}
+ if(state==='bite'){ctx.fillStyle='#ff3333';ctx.font='bold 64px sans-serif';ctx.fillText('!',bx-8,by-26);}
+ if(charging){ctx.fillStyle='#222';ctx.fillRect(20,20,180,16);ctx.fillStyle='#ffb43a';ctx.fillRect(20,20,charge*180,16);ctx.fillStyle='#fff';ctx.font='13px sans-serif';ctx.fillText('CAST POWER',20,54);}
+ if(state==='end'){ctx.fillStyle='rgba(4,20,36,.82)';ctx.fillRect(120,90,640,380);ctx.fillStyle='#ffd76a';ctx.font='bold 34px sans-serif';ctx.fillText(`Day ${day} complete!`,270,150);ctx.fillStyle='#fff';ctx.font='20px sans-serif';ctx.fillText(`Catches: ${count}`,270,200);ctx.fillText(`Day's worth: ${worth}c`,270,235);ctx.font='15px sans-serif';log.slice(0,4).forEach((l,i)=>ctx.fillText(l,270,275+i*24));ctx.font='20px sans-serif';ctx.fillText('Press R for a new day — visit the shop!',200,400);}
+ if(state!=='end'){clockMin+=dt/100;if(clockMin>=1080+up.tea*120){state='end';addLog(`Day ${day} total: ${count} fish, ${worth}c`);}}
+ if(state==='wait'&&now>biteAt){state='bite';biteWin=now+900;$('msg').textContent='BITE! Press SPACE / click NOW!';}
+ if(state==='bite'&&now>biteWin){state='wait';biteAt=now+1500+rnd()*2000;$('msg').textContent='It slipped away… wait again.';}
+ if(state==='reel'){tension+=(keys.down?dt*0.045:-dt*0.03);reel+=keys.down?dt*0.03:0;if(tension>92||tension<8){$('msg').textContent=tension>92?'Line snapped! Too much tension.':'Fish escaped — too slack.';state='ready';hooked=null;bob=null;}else if(reel>=100)land();}
+ requestAnimationFrame(frame);}
+const keys={down:false};
+function press(){if(state==='ready'){charging=true}else if(state==='bite'){hook()}else if(state==='reel'){keys.down=true}}
+function release(){if(charging){charging=false;cast();charge=0}else keys.down=false}
+setInterval(()=>{if(charging)charge=Math.min(1,charge+0.02)},30);
+addEventListener('keydown',e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat)press()}if(e.code==='KeyR'&&state==='end'){day++;count=0;worth=0;clockMin=360;state='ready';sync()}});
+addEventListener('keyup',e=>{if(e.code==='Space')release()});
+cv.addEventListener('mousedown',press);addEventListener('mouseup',release);
+const shot=params.get('shot');
+if(shot==='play'){bob={x:560,y:300};hooked={sp:SPECIES[2],w:2.1,val:92};state='reel';tension=52;reel=55;count=3;worth=214;coins=214;log=['Bluefin Runner 2.1kg — 92c','Harbor Perch 1.0kg — 30c','Sunny Minnow 0.4kg — 9c'];$('log').innerHTML=log.map(x=>'• '+x).join('<br>');}
+if(shot==='start'){bob={x:520,y:205};}
+if(shot==='end'){state='end';count=6;worth=386;coins=386;log=['Golden Ray 3.1kg — 496c','Moon Koi 1.8kg — 171c','Bluefin Runner 2.1kg — 92c'];}
+renderShop();sync();requestAnimationFrame(frame);
+</script></body></html>
